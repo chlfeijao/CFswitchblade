@@ -371,3 +371,5 @@ Anything else stays RAM-only, as before. `tests/flash_id_test.c` covers both par
 ## SMK-37 port (experimental branch)
 
 Initial board HAL import, isolated panel defaults and 24-object A/B storage map with host test. SMK app compilation is intentionally blocked pending flash/OTA/UI integration. See [SMK37_PORT.md](SMK37_PORT.md). No firmware release.
+
+SMK-37 WIP: LCD/pad SPI transport, alternate input HAL selection, explicit app flash allowlist and stock marker release; target remains compile-blocked pending loader and UI completion. Original name retained.

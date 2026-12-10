@@ -13,3 +13,7 @@
 #ifndef BOARD_SMK37
 #define BOARD_SMK37 0
 #endif
+
+#if BOARD_SMK37 && !defined(SMK_MODEL)
+#define SMK_MODEL "SMK-37 Pro"
+#endif

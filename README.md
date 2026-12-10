@@ -1,5 +1,7 @@
 # Switch Blade
 
+**SMK-37 port:** experimental development in the `smk37-port` branch. Not ready to flash; see [port status](docs/SMK37_PORT.md). Original project: [Ollie Nicklin's Switch Blade](https://github.com/OllieNicklinUK/switchblade).
+
 [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE)
 
 Free firmware for the **M-VAVE FM-1** that turns it into a four-part groovebox: eight synth machines, any four at once

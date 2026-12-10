@@ -40,3 +40,12 @@ The scene allocation intentionally reuses stock USRFLASH, including stock contro
 6. Build with JieLi toolchain, check RAM/pool and flash budgets, test package parsing and disallowed writes, then test on backed-up real Pro and Elite units before publishing a release. No device flashing without owner approval.
 
 This is a source-only starting point, not a verified firmware or an installer. Existing GPL notices and upstream credits remain applicable.
+
+
+## Second integration commit
+
+- Retained the original Switch Blade name and attribution; the repository name stays CFswitchblade to avoid breaking links.
+- Ported LCD pin multiplexing, SPI1 pad LED transport and LED animation compatibility from Felucca reference commit `b67312cd25bd01b097ed69388b83e86bd8449365`, and selected SMK input in the app with the FM-1 RX driver disabled.
+- Added the SMK JEDEC allowlist, model default, RAM-driver application range guards, correct plain XIP start, and verified marker invalidation in the storage write path. The loader remains deliberately unsupported on SMK; current app guard remains in place.
+- Expanded the host map test to check all 256 flash sectors against program and erase policies, marker erase-only semantics, and range crossings.
+- Remaining: audit owner record and every flash/OTA caller, complete loader and package identity support, input/velocity and UI, MIDI OUT, build and hardware validation. No tested target firmware exists.

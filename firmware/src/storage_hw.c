@@ -25,15 +25,45 @@ static void audio_silence(void)                 /* IRQs off: the DMA would loop 
     for (i = 0; i < sizeof abuf / sizeof abuf[0]; i++)
         abuf[i] = 0;
 }
+#if BOARD_SMK37
+/* Invalidate the stock marker before reusing its preset area. Refuse the
+ * scene operation on any failure; never report a false save. */
+static int st_smk_release(void)
+{
+    uint8_t marker[8];
+    uint32_t i, f, took;
+    int rc;
+    if (!flash_ok || st_read(SB_SMK_STOCKTAG + 0xFF8u, marker, sizeof marker))
+        return -8;
+    for (i = 0; i < sizeof marker && marker[i] == 0xFFu; ++i) ;
+    if (i == sizeof marker) return 0;
+    f = irq_save();
+    audio_silence();
+    rc = FL_FAR(fl_erase4k_ram)(SB_SMK_STOCKTAG, &took);
+    irq_restore(f);
+    if (rc || st_read(SB_SMK_STOCKTAG + 0xFF8u, marker, sizeof marker))
+        return -8;
+    for (i = 0; i < sizeof marker; ++i)
+        if (marker[i] != 0xFFu) return -8;
+    return 0;
+}
+#endif
+
 static int st_erase(uint32_t off)
 {
     uint32_t took, f;
     int rc;
     if (!FL_STORE_OK(off, 0x1000u))
         return -8;
+    #if BOARD_SMK37
+    if (!flash_ok || (off >= SB_SMK_SCENE_LO && off < SB_SMK_SCENE_HI && st_smk_release()))
+        return -8;
+    #endif
     f = irq_save();
     audio_silence();
+#if !BOARD_SMK37
     fm1__led_lines(0);                          /* (#236) the erase stops the LED scan for ~17 ms (the IRQs are off and its code */
+#endif
     rc = FL_FAR(fl_erase4k_ram)(off, &took);    /* is in the flash): one column would stay lit at full duty and the rest dark, a */
     irq_restore(f);                             /* flash of the whole panel. Dark rows: the panel just drops out; the tick lights */
     return rc;                                  /* the rows again at its next pass */
@@ -42,5 +72,9 @@ static int st_prog(uint32_t off, const void *src, uint32_t n)
 {
     if (!FL_STORE_OK(off, n))                   /* only inside the storage areas */
         return -8;
+#if BOARD_SMK37
+    if (!flash_ok || (off >= SB_SMK_SCENE_LO && off < SB_SMK_SCENE_HI && st_smk_release()))
+        return -8;
+#endif
     return fl_write(off, src, n);
 }

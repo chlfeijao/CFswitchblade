@@ -19,6 +19,7 @@
  * nothing here can be satisfied by a hardcoded value the hardware did not return. */
 #pragma once
 #include <stdint.h>
+#include "fm1_cc.h"
 
 #define FL_JEDEC_P25Q80H 0x856014u             /* Puya P25Q80H (documented OEM) */
 #define FL_JEDEC_B36014  0xB36014u             /* UCUN UC25HQ80 (documented variant) */
@@ -56,7 +57,11 @@ enum {
 
 static inline int fl_jedec_writable(uint32_t id)
 {
+    #if BOARD_SMK37
+    return id == 0xEB6014u || id == FL_JEDEC_P25Q80H;
+#else
     return id == FL_JEDEC_P25Q80H || id == FL_JEDEC_B36014;
+#endif
 }
 
 static inline int fl_jedec_readable(uint32_t id)

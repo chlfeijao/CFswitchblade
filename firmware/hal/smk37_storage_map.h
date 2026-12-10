@@ -44,3 +44,13 @@ static inline int sb_smk_store_ok(uint32_t off, uint32_t n)
     return sb_smk_in(off, n, SB_SMK_VM_LO, SB_SMK_VM_HI) ||
            sb_smk_in(off, n, SB_SMK_SCENE_LO, SB_SMK_SCENE_HI);
 }
+
+/* Application writes: precisely the A/B object sectors and OTA staging.
+ * The stock marker is an erase-only exception. Loader writes are deliberately
+ * not enabled here: separate update implementation and tests are required.
+ * Macros avoid calls from RAM flash code when XIP is disabled. */
+#define SB_SMK_IN(off,n,lo,hi) ((uint32_t)(n) != 0u && (uint32_t)(off) >= (lo) && (uint32_t)(off) < (hi) && (uint32_t)(n) <= (hi) - (uint32_t)(off))
+#define SB_SMK_STORE_OK(off,n) (SB_SMK_IN(off,n,SB_SMK_VM_LO,SB_SMK_VM_HI) || SB_SMK_IN(off,n,SB_SMK_SCENE_LO,SB_SMK_SCENE_HI))
+#define SB_SMK_OTA_OK(off,n) SB_SMK_IN(off,n,SB_SMK_OTA_LO,SB_SMK_OTA_HI)
+#define SB_SMK_PROG_OK(off,n) (SB_SMK_STORE_OK(off,n) || SB_SMK_OTA_OK(off,n))
+#define SB_SMK_ERASE_OK(off) (SB_SMK_PROG_OK(off,SB_SMK_SECTOR) || (uint32_t)(off) == SB_SMK_STOCKTAG)

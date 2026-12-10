@@ -29,5 +29,14 @@ int main(void)
     assert(!sb_smk_store_ok(SB_SMK_VM_LO, UINT32_MAX));
     assert(!sb_smk_store_ok(UINT32_MAX, 1));
     assert(!sb_smk_store_ok(SB_SMK_SCENE_LO, 0));
+    for (uint32_t off = 0; off < 0x100000u; off += SB_SMK_SECTOR) {
+        int ota = off >= SB_SMK_OTA_LO && off < SB_SMK_OTA_HI;
+        assert(!!SB_SMK_PROG_OK(off, SB_SMK_SECTOR) == (!!used[off / SB_SMK_SECTOR] || ota));
+        assert(!!SB_SMK_ERASE_OK(off) == (!!used[off / SB_SMK_SECTOR] || ota || off == SB_SMK_STOCKTAG));
+    }
+    assert(!SB_SMK_PROG_OK(SB_SMK_STOCKTAG, 1u));
+    assert(!SB_SMK_PROG_OK(0xC1000u, 1u));
+    assert(!SB_SMK_PROG_OK(0xBFFFFu, 2u));
+    assert(!SB_SMK_PROG_OK(SB_SMK_SCENE_LO, UINT32_MAX));
     return 0;
 }
