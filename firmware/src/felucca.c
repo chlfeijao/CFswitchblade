@@ -43,6 +43,10 @@
 #include "fm1_sys.h"
 #include "fm1_irq.h"
 #include "fm1_guard.h"
+#if BOARD_SMK37
+/* Fail closed until board, flash, OTA and installer integration are audited. */
+#error "SMK-37 port incomplete: do not build or flash"
+#endif
 #include "fm1_input.h"
 #include "fm1_timer.h"
 #include "fm1_audio.h"

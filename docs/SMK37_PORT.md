@@ -1,0 +1,42 @@
+# CFswitchblade — SMK-37 port (WIP, not flashable)
+
+Base: `7d39856de51f8ef91deedc39f97d9408e083c48a` (Switch Blade 2.0).
+Target: M-VAVE SMK-37 Pro first; Elite must use a separately identified package. FM-1 remains default.
+
+## Implemented in this commit
+
+- Imported GPL-3.0-only SMK input HAL from [genkigenki/Felucca](https://github.com/genkigenki/Felucca/blob/smk37/firmware/hal/smk_input.h), preserving copyright and author attribution. Not yet wired to the app.
+- Added board selector, alternate panel defaults and validation limits with isolated panel magic.
+- Allocated all 24 active A/B objects, including 16 scenes, and added an exhaustive host test. The two retired object IDs remain invalid. Storage allocation is selected only under BOARD_SMK37.
+- Added an explicit compile-time stop for the incomplete SMK application. No SMK binary should be installed from this revision.
+
+## Controls proposed
+
+Preserve the existing rack UI and DSP engines. K1 master, K2 select, K3 algorithm, K4 presets, K5–K8 existing four performance knobs. Faders 1–4: part volumes, with takeover only on movement. Pads: 16 scenes on GLOBAL, steps on SEQ, BEAT-Z triggers when applicable. Piano keys play all 37 notes with velocity in playing modes, with outer-key events routed through normal chord/latch/note-off handling. On GLOBAL preserve the live FX on white keys and mutes/fills on black keys; decide pad/scene focus interaction explicitly. Pitch/mod wheels: selected-part bend/modulation. Keep the reference physical button map; adapt labels and button loops to 18 physical buttons.
+
+## Flash design (addresses end-exclusive)
+
+| Purpose | Range |
+|---|---|
+| Settings, 4 projects, 2 user preset banks, autosave (A/B) | 0x9D000–0xAD000 |
+| Reserved owner record | 0xAF000–0xB0000 |
+| OTA staging and update record | 0xBB000–0xC0000 |
+| Bluetooth and factory trim — NEVER WRITE | 0xC0000–0xC2000 |
+| 16 scenes (32 sectors) | 0xC2000–0xE2000 |
+| Stock USRFLASH marker sector, special erase-only path | 0xEA000–0xEB000 |
+| Stock resources — NEVER WRITE | 0xF4000–0xFE000 |
+| Device key — NEVER WRITE | 0xFF000–0x100000 |
+
+The scene allocation intentionally reuses stock USRFLASH, including stock controller presets: make a complete per-unit backup and implement the upstream stock-marker invalidation before any scene write. Stock rollback rebuilds mapping, not personal presets. Preserve factory calibration and Bluetooth. Implement an owner tag before first custom store use and verify all erase/reset/backup/restore paths; never bypass the RAM driver guard. Scene/object format and A/B semantics remain unchanged.
+
+## Remaining implementation and release gates
+
+1. Use the GPL reference commits from [Felucca smk37](https://github.com/genkigenki/Felucca/tree/smk37), resolving differences manually against Switch Blade 2.0, not wholesale replacing its files. Reference hardware facts: [FM-1 community wiki](https://github.com/fm1-dev/wiki/blob/master/docs/SMK-37.md).
+2. Wire input HAL, audit master ADC, timing, input struct, boot combinations, LED code and LCD/SPI sharing. Integrate 37-key velocity, pads, faders, pitch/mod and MIDI OUT (TRS IN disabled on SMK because PH8 is a matrix row).
+3. Integrate flash guards, JEDEC 0xEB6014, plain XIP base 0x9D000, owner record, marker release, app/loader separately audited ranges and every storage call site.
+4. Port OTA app and loader, package region table, linker app slot, model-specific identities, Python/web installers including resume model checks and stock rollback. Do not ship factory ROMs or device dumps.
+5. Only remove the SMK compile-time stop after all above are implemented. Compare FM-1 app, loader and package hashes against same-day baseline; run host suite and compare pre-existing UI failures. Run dedicated tests:
+   `cc -std=c11 -Wall -Wextra -Werror tests/smk37_storage_map_test.c -o /tmp/smkmap && /tmp/smkmap`
+6. Build with JieLi toolchain, check RAM/pool and flash budgets, test package parsing and disallowed writes, then test on backed-up real Pro and Elite units before publishing a release. No device flashing without owner approval.
+
+This is a source-only starting point, not a verified firmware or an installer. Existing GPL notices and upstream credits remain applicable.

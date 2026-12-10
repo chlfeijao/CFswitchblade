@@ -8,3 +8,8 @@
 #pragma once
 
 #define FM1_INLINE static inline __attribute__((always_inline))
+
+/* Experimental board selector. FM-1 stays the default. */
+#ifndef BOARD_SMK37
+#define BOARD_SMK37 0
+#endif

@@ -61,8 +61,16 @@ static uint32_t st_crc32_add(uint32_t c, const void *p, uint32_t n)   /* zlib CR
 }
 static uint32_t st_crc32(const void *p, uint32_t n) { return ~st_crc32_add(0xFFFFFFFFu, p, n); }
 
+/* The SMK map is isolated from the original FM-1 addresses. */
+#if BOARD_SMK37
+#include "../hal/smk37_storage_map.h"
+_Static_assert(OBJ_SETTINGS == 0 && OBJ_PROJECT0 == 1 && OBJ_UPRESET0 == 5 && OBJ_AUTOSAVE == 9 && OBJ_SCENE0 == 10 && OBJ_COUNT == 26, "SMK storage object mapping changed");
+#endif
 static uint32_t st_sector(uint32_t obj, uint32_t copy)  /* flash offset of copy A (0) / B (1) */
 {
+#if BOARD_SMK37
+    return sb_smk_sector(obj, copy);
+#else
     if (obj == OBJ_SETTINGS)
         return 0xFC000u + copy * ST_SECTOR;
     if (obj == OBJ_AUTOSAVE)
@@ -72,6 +80,7 @@ static uint32_t st_sector(uint32_t obj, uint32_t copy)  /* flash offset of copy 
     if (obj >= OBJ_UPRESET0)
         return 0xDC000u + (obj - OBJ_UPRESET0) * 2u * ST_SECTOR + copy * ST_SECTOR;
     return 0x97000u + (obj - OBJ_PROJECT0) * 2u * ST_SECTOR + copy * ST_SECTOR;
+#endif
 }
 
 static uint8_t st_buf[ST_PAYLOAD_MAX] __attribute__((aligned(4), section(".pool")));   /* (main loop only) */

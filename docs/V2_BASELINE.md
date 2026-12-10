@@ -366,3 +366,8 @@ Anything else stays RAM-only, as before. `tests/flash_id_test.c` covers both par
 - SHA-256: `switchblade-2.0.fwsc` ac019cb5b67ba4ef3f5bf9e25854be1c18c8b82fc765256901e01805460edd91, `switchblade-2.0-app.bin` 9b19fabb2626de10f61c91a3dad0501e0c8ed35cd25f05cd0d3449e59a535240.
 - Website (`D:\Switchblade\SwitchBlade\switchblade`): `_build/make_flash.py` (the installer now fetches `firmware/switchblade-2.0.fwsc?v=<sha256[:10]>`, so a cached Dec 2 package under the same name is not used), `_build/make_play.py` (the browser version, `EMU_VERSION=v2.0 EMU_PREVIEW=0`), the source zip `git archive` of 658b358. The site's "2.1" tags became "NEW". Upload folder: `D:\Switchblade\Switchblade-2.0-release`.
 - README rewritten for 2.0 (eight machines, scenes, BEAT-Z, the vendor presets' attribution); `docs/RELEASE_2.0.md` gained "New in this build". Tag `v2.0` moved to this docs commit (the firmware's sources are 658b358's); the first build's commit is tag `v2.0-2026-12-01` (local). The Firmware Hub: not submitted (the user keeps the vendor factory presets, which the hub refuses).
+
+
+## SMK-37 port (experimental branch)
+
+Initial board HAL import, isolated panel defaults and 24-object A/B storage map with host test. SMK app compilation is intentionally blocked pending flash/OTA/UI integration. See [SMK37_PORT.md](SMK37_PORT.md). No firmware release.
