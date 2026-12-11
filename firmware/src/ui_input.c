@@ -6,6 +6,14 @@ static void drum_input(uint32_t *lytap, uint32_t home, uint32_t *pressed, uint32
 /* ----------------------------------------------------------- LEDs --- */
 /* The LED picture is built off-line and copied one byte per column: clearing
  * and relighting would let the 10 kHz scan catch the dark gap and flicker. */
+#if BOARD_SMK37
+#define UI_PHYS_BTNS 18u
+#define UI_PHYS_ENCS 8u
+#else
+#define UI_PHYS_BTNS 14u
+#define UI_PHYS_ENCS 7u
+#endif
+#if !BOARD_SMK37
 static uint8_t led_pos[41];                        /* (col << 3) | row bit, 0xFF = none */
 
 static void led_pos_init(void)
@@ -35,6 +43,8 @@ static void led_clear(uint8_t *nl, uint32_t id)
     if (q != 0xFF)
         nl[q >> 3] &= (uint8_t)~(1u << (q & 7u));
 }
+
+#endif /* FM-1 physical LED matrix */
 
 static const uint8_t FAM_BTN[FAM_COUNT] = {B_HOME, B_ENV, B_LFO, B_FX, B_SCL, B_EDIT, B_GLO, B_SAVE,
                                            B_ARP, B_SEQ, B_HOME};   /* MIXER: HOME's (1.2); REC is transport */
@@ -514,6 +524,44 @@ static uint32_t key_leds(uint32_t *br)                 /* (*br: a layer's keys t
  * rest: the root's keys lit, the scale's at the mid level, the others glowing; the keys held and playing as ever
  * (lit, INV dark). Each picture is built off-line and copied one byte per column, the
  * glow first: an LED going from lit to dim never has a dark frame */
+#if BOARD_SMK37
+/* Reuse musical LED state, not FM-1 matrix addresses. Pads mirror white
+ * keys until independent scene-pad events are integrated. */
+static void ui_leds(void)
+{
+    uint32_t i, br, lit = key_leds(&br), root = 0, scale = 0;
+    uint32_t fam = cur_fam(), oct = oct_leds(), arp = arp_led(), active = 0;
+    int beat = song.playing || (seq_counting() && cin_pos < click_beat_len() / 4u);
+    int pulse = (fm1_ms / 180u) & 1u;
+    if (!keys_own()) scale = scale_leds(&root);
+    if (!ui.layer || FAM_BTN[fam] != layer_btn())
+        active |= 1u << panel.btn[FAM_BTN[fam]];
+    if (arp != 2u && (!ui.layer || layer_btn() != B_ARP) &&
+        (FAM_BTN[fam] == B_ARP ? !arp : arp))
+        active |= 1u << panel.btn[B_ARP];
+    if (!ui.layer && (perf_latched || perf_k[0] || perf_k[1] || perf_k[2] || perf_k[3]))
+        active |= 1u << panel.btn[B_FX];
+    if (ui.layer && pulse) active |= 1u << panel.btn[layer_btn()];
+    if (song.rec && ui.layer != LAYER_REC) active |= 1u << panel.btn[B_REC];
+    if ((oct & 1u) || ((oct & OCT_BREATH_DN) && pulse)) active |= 1u << panel.btn[B_OCTDN];
+    if ((oct & 2u) || ((oct & OCT_BREATH) && pulse)) active |= 1u << panel.btn[B_OCTUP];
+    if (beat) active |= 1u << panel.btn[B_PLAY];
+    for (i = 0; i < SMK_NLED; ++i)
+        fm1_led_key(i, (active >> i) & 1u);
+    if ((int32_t)(fm1_ms - padled_hold_until) < 0) return;
+    for (i = 0; i < SMK_NPAD; ++i) {
+        uint32_t k = SMK_WHITE_NOTE[i], bit = 1u << k, pad = SMK_PAD_OF_WHITE(i);
+        if ((lit & bit) || ((br & bit) && pulse))
+            padled_set(pad, 45, 100, 170);
+        else if (root & bit)
+            padled_set(pad, 28, 40, 10);
+        else if (scale & bit)
+            padled_set(pad, 4, 12, 20);
+        else
+            padled_set(pad, 0, 0, 0);
+    }
+}
+#else
 static void ui_leds(void)
 {
     uint8_t nl[FM1_NCOL] = {0}, nd[FM1_NCOL] = {0}, own[FM1_NCOL] = {0}, nb[FM1_NCOL] = {0};
@@ -585,6 +633,8 @@ static void ui_leds(void)
     for (c = 0; c < FM1_NCOL; c++)
         fm1_led[c] = nl[c];
 }
+
+#endif /* BOARD_SMK37: LED renderer */
 
 /* ---------------------------------------------------------- input --- */
 /* Predictable hardware response (#23): each decoded detent is one value step; a fast turn keeps its full signed
@@ -1661,7 +1711,7 @@ static void ui_input(void)
     if (home == BT_TAP)                                 /* HOME acts on release: a hold opens the menu */
         home_tap();
     cursor_fix();                                       /* LEN may have changed (knob, editor, load) */
-    for (id = 0; id < 14u; id++) {
+    for (id = 0; id < UI_PHYS_BTNS; id++) {
         if (!((pressed >> id) & 1u))
             continue;
         b = panel_btn_of(id);
@@ -1707,7 +1757,7 @@ static void ui_input(void)
         }
         default:                                        /* page buttons (GLO SCL ENV LFO EDIT ARP): when let go */
             if (!lay)                                   /* (with FX held: swallowed) */
-                ui.pg_down |= (uint16_t)(1u << id);
+                ui.pg_down |= (ui_button_mask_t)(1u << id);
             break;
         }
     }
@@ -1717,7 +1767,7 @@ static void ui_input(void)
         oct_mach = 0;
     }
     b = ui.pg_down & ~fm1_in.buttons;
-    ui.pg_down &= (uint16_t)~b;
+    ui.pg_down &= (ui_button_mask_t)~b;
     for (id = 0; b; id++, b >>= 1)
         if (b & 1u)
             page_tap(panel_btn_of(id));
@@ -1790,7 +1840,7 @@ static void ui_input(void)
         if (k == 0u && oct_tempo(s))                    /* OCT+ held + KNOB 1: the tempo (oct_tempo) */
             continue;
         if (mom_down())                                 /* (LFO + a knob, MOMENTARY or not: LFO's release opens no page) */
-            ui.pg_down &= (uint16_t)~(1u << panel.btn[B_LFO]);
+            ui.pg_down &= (ui_button_mask_t)~(1u << panel.btn[B_LFO]);
         if ((held = lock_held()) != 0u) {               /* a step held on STEP: KNOB k locks (parameter locks) */
             lock_turn(k, s, held);
             ui.hot_col = (uint8_t)k;
@@ -1866,7 +1916,7 @@ static void panel_setup(void)
             if (SETUP_GIVE_UP(t0))
                 goto timeout;
         }
-        for (id = 0; id < 14u; id++)
+        for (id = 0; id < UI_PHYS_BTNS; id++)
             if (((p & ~used) >> id) & 1u)
                 break;
         panel.btn[i] = (uint8_t)id;
@@ -1877,17 +1927,21 @@ static void panel_setup(void)
         uint32_t e;
         int32_t st = 0;
         setup_show("TURN RIGHT", E_NAME[i]);
-        for (e = 0; e < 7u; e++)
+        for (e = 0; e < UI_PHYS_ENCS; e++)
             fm1_enc_take(e);
         t0 = fm1_ms;
         for (;;) {
             fm1_wdt_feed();
             if (SETUP_GIVE_UP(t0))
                 goto timeout;
-            for (e = 0; e < 7u; e++)
-                if (!((used >> e) & 1u) && (st = fm1_enc_take(e)) != 0)
+            for (e = 0; e < UI_PHYS_ENCS; e++)
+                if (!((used >> e) & 1u)
+#if BOARD_SMK37
+                    && e != SMK_ENC_MASTER
+#endif
+                    && (st = fm1_enc_take(e)) != 0)
                     break;
-            if (e < 7u)
+            if (e < UI_PHYS_ENCS)
                 break;
         }
         panel.enc[i] = (uint8_t)e;

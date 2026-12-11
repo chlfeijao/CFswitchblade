@@ -49,3 +49,11 @@ This is a source-only starting point, not a verified firmware or an installer. E
 - Added the SMK JEDEC allowlist, model default, RAM-driver application range guards, correct plain XIP start, and verified marker invalidation in the storage write path. The loader remains deliberately unsupported on SMK; current app guard remains in place.
 - Expanded the host map test to check all 256 flash sectors against program and erase policies, marker erase-only semantics, and range crossings.
 - Remaining: audit owner record and every flash/OTA caller, complete loader and package identity support, input/velocity and UI, MIDI OUT, build and hardware validation. No tested target firmware exists.
+
+## Third integration commit — controls
+
+- Physical-button dispatch and calibration cover all 18 buttons; page release mask is 32-bit on SMK only. Encoder calibration covers all eight but reserves K1 for master. FM-1 retains its original mask size.
+- Separate SMK LED rendering reuses existing musical state and sends pad frames between LCD transfers; pads still mirror legacy white keys (including GLOBAL FX, not independent scenes yet).
+- Measured strike velocity is used for the middle 27 logical notes, including pads. Factory trim is read only. Faders control four part levels after ADC settling and physical movement.
+- Remaining: ten outer keys, independent scene pad events, wheel routing, MIDI OUT, OTA/loader/installer, full host and target regression. Do not remove the target compile guard yet.
+- Source review only; no target compiler available.

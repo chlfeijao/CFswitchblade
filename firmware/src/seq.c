@@ -717,6 +717,10 @@ static __attribute__((noinline)) void perf_key_remap(void)
 static void key_on(uint32_t k, track_t *t)
 {
     uint32_t n = chord_build(t, kb_note[k], kb_chord[k]), i, vel = kb_vel;
+#if BOARD_SMK37
+    if (fm1_in.key_vel[SMK_KEY_F3 + k])
+        vel = fm1_in.key_vel[SMK_KEY_F3 + k];
+#endif
     kb_chn[k] = 0;
     in_key = (uint8_t)(k + 1u);                     /* (the arp keeps the key: arp_add) */
     for (i = 0; i < n; i++) {

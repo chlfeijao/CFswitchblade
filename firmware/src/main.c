@@ -148,6 +148,31 @@ static void boot_leds(void)
         fm1_led_anim_start(settings_leds == LEDS_DIM || settings_leds == LEDS_DIM_LO);
 }
 
+#if BOARD_SMK37
+static void smk_faders_poll(void)
+{
+    static uint8_t last[4] = {255u,255u,255u,255u};
+    uint32_t i;
+    for (i = 0; i < 4u && i < NTRK; ++i) {
+        uint8_t v = fm1_in.fader[i];
+        if (last[i] == 255u || fm1_in.frames < 200u) {
+            last[i] = v;
+            continue;
+        }
+        if (v == last[i]) continue;
+        last[i] = v;
+        trk[i].p[P_LEVEL] = v;
+        motion_capture(&trk[i], P_LEVEL, v);
+        ml_knob(&trk[i], P_LEVEL);
+        ui.force = 1;
+    }
+}
+static void smk_pad_layout(void)
+{
+    smk_pad_grid = (uint8_t)(song.grid != 0u || ui.layer != 0u);
+}
+#endif
+
 static void fm1_main(void)
 {
     uint32_t ms;
@@ -175,6 +200,11 @@ static void fm1_main(void)
     felucca_dbg.prev_rst = fm1_boot.p3_rst;
     fm1_input_init();
     fm1_adc_init();
+#if BOARD_SMK37 && FELUCCA_FLASH
+    /* Factory trim: read only. */
+    if (flash_ok)
+        smk_trim_load(fm1_xip_ptr(SMK_TRIM_FLASH));
+#endif
     panel_init();
     felucca_init();
     master_boot();
@@ -189,7 +219,7 @@ static void fm1_main(void)
     fm1_guard_lock_top();
     fm1_irq_enable_all();
     fm1_delay_ms(30);
-    if ((fm1_in.buttons & 3u) == 3u) {
+    if ((fm1_in.buttons & FM1_OCT_BOTH) == FM1_OCT_BOTH) {
         panel_setup();                        /* OCT- + OCT+ held at power-on */
         settings_save();
     }
@@ -282,7 +312,14 @@ static void fm1_main(void)
         settings_poll();                              /* queued settings save: only while stopped */
         autosave_poll();                              /* (1.2) the music, stopped and idle: project.c */
         felucca_dbg.stage = 2;
+#if BOARD_SMK37
+        smk_pad_layout();
+        smk_faders_poll();
+#endif
         ui_leds();
+#if BOARD_SMK37
+        padled_flush();
+#endif
         ui_draw();
         felucca_dbg.stage = 9;
         while (fm1_ms - m < 15u) {                               /* ~60 UI frames/s at most */

@@ -62,6 +62,9 @@ static void panel_init(void)                     /* also after a flash load: ids
     }
     for (i = 0; ok && i < NE; i++) {
         ok = panel.enc[i] < PANEL_PHYS_ENCS && !(encoders & (1u << panel.enc[i])) &&
+#if BOARD_SMK37
+             panel.enc[i] != SMK_ENC_MASTER &&
+#endif
              (panel.dir[i] == 1 || panel.dir[i] == -1);
         if (ok) encoders |= 1u << panel.enc[i];
     }

@@ -1,3 +1,9 @@
+#if BOARD_SMK37
+typedef uint32_t ui_button_mask_t;
+#else
+typedef uint16_t ui_button_mask_t;
+#endif
+
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* FELUCCA user interface.
@@ -210,7 +216,7 @@ static struct {
     uint8_t ly;                  /* the layer whose button is down (LAYER_*), 0 = none */
     uint8_t layer;               /* the layer whose map is shown (LAYER_*), 0 = none */
     uint8_t lock;                /* #83: the layer locked open by a double tap (LAYER_*), 0 = none (ui_layer.c) */
-    uint16_t pg_down;            /* page buttons down (panel ids) that act when let go */
+    ui_button_mask_t pg_down;            /* page buttons down (panel ids) that act when let go */
     uint32_t layer_sig;          /* drawn-state cache of the map */
     char msg[24];
     char msg2[24];               /* a second message, shown when the first is over */
