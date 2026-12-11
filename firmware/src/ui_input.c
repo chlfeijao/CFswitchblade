@@ -525,8 +525,8 @@ static uint32_t key_leds(uint32_t *br)                 /* (*br: a layer's keys t
  * (lit, INV dark). Each picture is built off-line and copied one byte per column, the
  * glow first: an LED going from lit to dim never has a dark frame */
 #if BOARD_SMK37
-/* Reuse musical LED state, not FM-1 matrix addresses. Pads mirror white
- * keys until independent scene-pad events are integrated. */
+/* Reuse musical LED state, not FM-1 matrix addresses. GLOBAL pads show
+ * scenes; the physical piano keys keep the performance FX and mutes. */
 static void ui_leds(void)
 {
     uint32_t i, br, lit = key_leds(&br), root = 0, scale = 0;
@@ -549,6 +549,21 @@ static void ui_leds(void)
     for (i = 0; i < SMK_NLED; ++i)
         fm1_led_key(i, (active >> i) & 1u);
     if ((int32_t)(fm1_ms - padled_hold_until) < 0) return;
+    if (global_keys_on()) {
+        for (i = 0; i < SMK_NPAD; ++i) {
+            if (i == scene_queued())
+                padled_set(i, pulse ? 180 : 15, pulse ? 80 : 5, 0);
+            else if (i == scene_cur())
+                padled_set(i, 0, 150, 35);
+            else if (i == scene_hl())
+                padled_set(i, 45, 100, 170);
+            else if (scene_used(i))
+                padled_set(i, 8, 16, 42);
+            else
+                padled_set(i, 0, 0, 0);
+        }
+        return;
+    }
     for (i = 0; i < SMK_NPAD; ++i) {
         uint32_t k = SMK_WHITE_NOTE[i], bit = 1u << k, pad = SMK_PAD_OF_WHITE(i);
         if ((lit & bit) || ((br & bit) && pulse))
@@ -1525,6 +1540,9 @@ static void ui_input(void)
     uint32_t oct;
     uint32_t lay, combo = 0, lytap, lkeys, glo, kq = 0;
     int32_t s, sel = 0, ks[4] = {0, 0, 0, 0};
+#if BOARD_SMK37
+    uint32_t scene_pads = smk_scene_edges();
+#endif
     midi_take();                                        /* (MIDI IN notes: lights, SCREEN WAKE, AUTO SELECT's) */
     midi_pc_poll();                                     /* MIDI Program Change */
     scene_poll();                                       /* GLOBAL: a queued scene, an unsaved one at STOP */
@@ -1537,7 +1555,11 @@ static void ui_input(void)
         usb_serial_apply();                             /* (MENU > USB SERIAL: when the menu has closed) */
     settings_later_poll();                              /* (#197: LIST / FAV written once the view is left or idle) */
     follow_poll();                                      /* (1.6, #242: SEQ's roll follows the play position) */
-    if (scr_input(pressed, notes))                      /* MENU > SCREEN OFF: dark, or the wake gesture: swallowed */
+    #if BOARD_SMK37
+    if (scr_input(pressed, notes | (scene_pads ? 1u : 0u)))
+#else
+    if (scr_input(pressed, notes))
+#endif                      /* MENU > SCREEN OFF: dark, or the wake gesture: swallowed */
         return;                                         /* (before the buttons' timers: no tap or hold after it) */
     if (mom.n && !mom_down()) {                         /* MOMENTARY: LFO let go (or the menu, a layer ..): back */
         mom_restore();
@@ -1561,7 +1583,18 @@ static void ui_input(void)
     layer_masks();                                      /* seq.c: keys pressed with a layer's button are its own */
     lay = layer_held();
     glo = lay && ui.ly == LAYER_GLO;                    /* GLO held: SELECT is the tempo, BPM LOCK or not (#58) */
-    global_glo(pressed);                                /* (rev 7: GLO on GLOBAL, no layer: its combos) */
+    global_glo(pressed);
+#if BOARD_SMK37
+    if (scene_pads && global_keys_on()) {
+        uint32_t pad;
+        for (pad = 0; pad < 16u; ++pad)
+            if (scene_pads & (1u << pad)) {
+                scene_hl_move((int32_t)pad - (int32_t)scene_hl(), gk.glo);
+                if (gk.glo) gk.used = 1;
+                break; /* one recall per UI pass */
+            }
+    }
+#endif                                /* (rev 7: GLO on GLOBAL, no layer: its combos) */
     perf_qall = (uint8_t)global_view();                 /* (GLOBAL: effects start / un-latch on the 1/16) */
     if (gk.glo && !lay && (sel = panel_enc(EN_SELECT)) != 0) {   /* GLO + SELECT on GLOBAL: the tempo too */
         glo = 1;

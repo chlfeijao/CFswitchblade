@@ -67,3 +67,7 @@ This is a source-only starting point, not a verified firmware or an installer. E
 ## Fifth integration commit — wheels and source-order correction
 
 - Fixed KB_OWNER_COUNT definition before its first use in seq.c. Added local +/-2-semitone pitch bend separate from incoming MIDI, selected-part routing, calibrated wheel ranges and movement-based mod wheel CC1. Mod wheel is queued for USB MIDI OUT through the existing path; pitch bend output and physical TRS TX are still pending. Calibration assumes pitch wheel at rest on boot. No target build or physical validation yet.
+
+## Sixth integration commit — independent GLOBAL scene pads
+
+- Pad hits in GLOBAL are separated from keybed notes and choose scenes 1–16, row-major (top 1–8, bottom 9–16). The original scene highlight, queued recall, empty-slot and GLO-jump rules are used; the keyboard still triggers live FX/mutes. Scene pads display current green, queued amber blink, highlighted blue, filled dim blue, empty dark. Held notes from a previous pad layout release normally; duplicate pad owners release only on the last owner. No target compile/physical validation yet.

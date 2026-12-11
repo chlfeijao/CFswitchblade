@@ -96,6 +96,8 @@ enum { SMK_ADC_PADA = 1, SMK_ADC_PADB = 8, SMK_ADC_MUXC = 2 };
  * grid, the drum sounds and every layer's tiles land on them, low notes at the bottom: the bottom row
  * (hardware pads 8..15, mux B; padtest on a unit, 2026-10-10) white keys 0..7, the top row (pads 0..7, mux A) 8..15 */
 static const uint8_t SMK_WHITE_NOTE[SMK_NPAD] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
+static volatile uint8_t smk_scene_mode;
+static volatile uint16_t smk_scene_pressed;
 static volatile uint8_t smk_pad_grid;   /* set by the UI: pads as a step grid, white key w on pad w (1-8 top row) */
 #define SMK_PAD_OF_WHITE(w) (smk_pad_grid ? (w) : (w) < 8u ? (w) + 8u : (w) - 8u)   /* white key 0..15 -> hardware pad */
 /* the piano layout (the UI sets smk_pad_piano, e.g. for SCALE): top row C4 D4 E4 F4 G4 A4 B4 C5, bottom row the
@@ -440,6 +442,11 @@ static void smk__padq(uint32_t pad, uint32_t vel)     /* a pad hit (vel) or rele
     int32_t n0 = smk_pad_piano ? SMK_PIANO_NOTE[pad] : (int32_t)SMK_WHITE_NOTE[SMK_WHITE_OF_PAD(pad)];
     uint32_t n, bit;
     if (vel) {
+        if (smk_scene_mode) {
+            smk_pad_note[pad] = 0;
+            smk_scene_pressed |= (uint16_t)(1u << pad);
+            return;
+        }
         if (n0 < 0)
             return;                                   /* (a gap of the piano layout) */
         smk_pad_note[pad] = (uint8_t)(n0 + 1);
@@ -456,7 +463,13 @@ static void smk__padq(uint32_t pad, uint32_t vel)     /* a pad hit (vel) or rele
         fm1_in.pnotes |= bit;
         fm1_in.notes_pressed |= bit;
     } else {
-        fm1_in.pnotes &= ~bit;
+        uint32_t other;
+        /* A layout switch can map a second held pad to the same note.
+         * Release only the last pad owner; physical keys are separate. */
+        for (other = 0; other < SMK_NPAD; ++other)
+            if (smk_pad_note[other] == n + 1u)
+                break;
+        if (other == SMK_NPAD) fm1_in.pnotes &= ~bit;
     }
     fm1_in.notes = fm1_in.knotes | fm1_in.pnotes;
 }
@@ -628,6 +641,15 @@ static uint32_t fm1_input_note_edges(void)
     uint32_t k = fm1__lock();
     uint32_t p = fm1_in.notes_pressed;
     fm1_in.notes_pressed = 0;
+    fm1__unlock(k);
+    return p;
+}
+
+/* Scene hits never enter the legacy note mask. Consume atomically. */
+static uint32_t smk_scene_edges(void)
+{
+    uint32_t k = fm1__lock(), p = smk_scene_pressed;
+    smk_scene_pressed = 0;
     fm1__unlock(k);
     return p;
 }

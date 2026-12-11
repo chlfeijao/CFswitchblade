@@ -204,6 +204,7 @@ static void smk_wheel_poll(void)
 }
 static void smk_pad_layout(void)
 {
+    smk_scene_mode = (uint8_t)global_keys_on();
     smk_pad_grid = (uint8_t)(song.grid != 0u || ui.layer != 0u);
 }
 #endif
@@ -365,6 +366,7 @@ static void fm1_main(void)
             ui_input();
 #if BOARD_SMK37
             smk_wheel_poll();
+            smk_pad_layout();
 #endif
 #if FELUCCA_OTA
             ed_service();                       /* editor replies without waiting for the next frame */
