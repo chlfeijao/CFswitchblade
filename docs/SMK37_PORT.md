@@ -78,3 +78,7 @@ This is a source-only starting point, not a verified firmware or an installer. E
 - The record window intentionally preserves the custom object allocation. Stock first-install recovery must validate actual SPL record placement and may require a safe migration path if stock used one of those sectors. The host still needs exact model validation (including resume), and the build must pass BOARD_SMK37 to loader assembly as well as C. Pro/Elite stock rollback and official-loader replacement are not yet validated. The compile guard stays in place; no SMK package released.
 
 The extended 256-sector app/loader policy test passed under cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined,address after correcting a GCC parentheses warning. Verified source Git blobs: map cff8d076cc56472bb3c89361595a7f052f84885b, test 6f3842400edc9dd2f39dd999bc46bfc87eba958c. No target build or recovery test was run.
+
+## Virtual test route
+
+Use the existing MIT-licensed fm1-emu full-chip SMK emulator with the eventual Switch Blade .fwsc, instead of duplicating SMKSYNTH's firmware-specific UI. Board-aware package/build configuration and synthetic package test added. See [SMK37_VIRTUAL.md](SMK37_VIRTUAL.md). The physical compile guard is unchanged; no package or virtual run yet.

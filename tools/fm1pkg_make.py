@@ -29,6 +29,33 @@ from pathlib import Path
 
 APP_SLOT = 0x8DFBC
 FLASH_SIZE = 0x93000
+BOARD = "fm1"
+# SMK region layout from genkigenki/Felucca, smk37 port (GPL-3.0-only),
+# commit b67312cd25bd01b097ed69388b83e86bd8449365.
+BOARDS = {"fm1": (0x93000, 0x8DFBC, "FM-1_940"),
+          "smk37": (0x9D000, 0x97400, "SMK-37 Pro_940")}
+SMK_REGIONS = [
+    (0x9D000, 0x23000, 0x12, 0x81, 0, bytes.fromhex("564d00ffffffffffffffffff00800000")),
+    (0, 0x9D000, 0x92, 0x82, 0, bytes.fromhex("5052435400ffffffffffffff434f4445")),
+    (0xC0000, 0x1000, 0x92, 0x82, 0, bytes.fromhex("4254494600ffffffffffffff4155544f")),
+    (0xC1000, 0x1000, 0x92, 0x81, 0, bytes.fromhex("5553525452494d00ffffffffffffffff")),
+    (0xC2000, 0x29000, 0x92, 0x81, 0, bytes.fromhex("555352464c41534800ffffffffffffff")),
+    (0xF4000, 0xA000, 0x92, 0x81, 1, "USR"),
+]
+
+def set_board(board):
+    global BOARD, FLASH_SIZE, APP_SLOT
+    if board not in BOARDS:
+        raise ValueError(f"unknown board {board!r}")
+    BOARD = board
+    FLASH_SIZE, APP_SLOT, _ = BOARDS[board]
+
+def validate_product(product):
+    import re
+    pattern = r"FM-1_[0-9]{3,4}" if BOARD == "fm1" else r"SMK-37 (?:Pro|Elite)_[0-9]{3,4}"
+    if not re.fullmatch(pattern, product):
+        raise ValueError(f"product {product!r} does not match board {BOARD}")
+
 KEY = 0x980F
 # flash header: JieLi SDK defaults (burner_size 544, VID "0.01", flash_size 0xFF000,
 # fs_ver 0x10, PID "AC791N_STORY"), plain, without its CRC
@@ -140,6 +167,11 @@ def flash_image(app, key):
             entry(0xFFFF, 0, FLASH_SIZE, 0x92, 0x82, 0, bytes.fromhex("5052435400ffffffffffffff434f4445")),
             entry(0xFFFF, 0xE9000, 0x1000, 0x92, 0x80, 0, bytes.fromhex("4254494600ffffffffffffff4155544f")),
             entry(0xFFFF, 0xEA000, 0x12000, 0x92, 0x81, 1, "USR")]
+    if BOARD == "smk37":
+        ents = ents[:2] + [entry(0xFFFF, *r) for r in SMK_REGIONS]
+    # Directory entries must fit before app.bin.
+    if 32 + 32 * len(ents) > 0x120:
+        raise ValueError("region table overlaps app.bin")
     area[32:32 + len(b"".join(ents))] = b"".join(ents)
     area[0:32] = entry(crc16(area[32:blk]), 0x02000120, blk, 0x83, 0xFF, 0, "app_area_head")
     # nested cfg directory right after the block: SDK default EQ table
@@ -148,6 +180,8 @@ def flash_image(app, key):
     cfg = entry(crc16(cfg_body), 0x20, 0x20 + len(cfg_body), 0x83, 0xFF, 1, "cfg") + cfg_body
     region = bytearray(area + cfg)
     sfc(region, 0, len(region), 0, key)
+    if 0x4000 + len(region) > FLASH_SIZE:
+        raise ValueError("app/cfg exceeds PRCT boundary")
     f[0x4000:0x4000 + len(region)] = region
     return bytes(f)
 
@@ -197,12 +231,16 @@ def main():
     ap.add_argument("app", type=Path)
     ap.add_argument("ota", type=Path)
     ap.add_argument("out", type=Path)
-    ap.add_argument("--product", default="FM-1_940")
+    ap.add_argument("--board", choices=sorted(BOARDS), default="fm1")
+    ap.add_argument("--product", help="package identity; defaults to the selected board")
     ap.add_argument("--key", type=lambda s: int(s, 0), default=KEY)
     ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
     a = ap.parse_args()
     global SDK
     SDK = a.sdk
+    set_board(a.board)
+    a.product = a.product or BOARDS[a.board][2]
+    validate_product(a.product)
     pkg = ufw(flash_image(a.app.read_bytes(), a.key), a.ota.read_bytes(), a.product)
     a.out.write_bytes(pkg)
     print(f"package {a.out}: {len(pkg)} B, identity {a.product}, chip key {a.key:#06x}")
