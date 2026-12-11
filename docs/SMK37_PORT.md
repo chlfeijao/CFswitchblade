@@ -57,3 +57,9 @@ This is a source-only starting point, not a verified firmware or an installer. E
 - Measured strike velocity is used for the middle 27 logical notes, including pads. Factory trim is read only. Faders control four part levels after ADC settling and physical movement.
 - Remaining: ten outer keys, independent scene pad events, wheel routing, MIDI OUT, OTA/loader/installer, full host and target regression. Do not remove the target compile guard yet.
 - Source review only; no target compiler available.
+
+## Fourth integration commit — outer keys
+
+- Added separate chord ownership for ten outer physical keys, preserving 27 legacy logical slots for the UI. Outer keys use the existing scale, chord, velocity, selected-part, arpeggiator and note-off paths. The SMK arp owner encoding is widened to 6 key bits; FM-1 remains unchanged. Queue reconciliation covers missing releases and track changes. Outer keys are silent in GLOBAL, NAME and other non-playing modes.
+- Actual host check: the exact Git blobs for smk37_storage_map.h (cd89fee8c38396ddd34e8eccc6e41c009d3c64cd) and smk37_storage_map_test.c (4cc71db3d746f8531d8461b8e860fae3a31e9f30) were recovered and compiled with cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined,address; test exited successfully, covering 256 sectors. This is NOT a target firmware build or audio/controls regression.
+- Pending real-device validation and full build, including wheel/MIDI OUT, independent scene pads and OTA. Compile guard remains.

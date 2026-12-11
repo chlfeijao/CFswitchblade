@@ -375,3 +375,5 @@ Initial board HAL import, isolated panel defaults and 24-object A/B storage map 
 SMK-37 WIP: LCD/pad SPI transport, alternate input HAL selection, explicit app flash allowlist and stock marker release; target remains compile-blocked pending loader and UI completion. Original name retained.
 
 SMK-37 WIP: expanded physical button dispatch and calibration, 32-bit page mask, standalone RGB renderer, middle-window velocity and faders; no target firmware yet.
+
+SMK-37 WIP: outer-key chord ownership, arp remap and lost-release reconciliation added; storage-map host test passed with ASan/UBSan. Target still compile-blocked.

@@ -36,14 +36,21 @@ static const uint16_t SCALE_MASK[] = {
 static uint32_t kb_prev;
 static volatile uint8_t kb_boot_hold;    /* #137: set from power-on to the end of the splash (main.c): the keys sound nothing,
                                           * and one held across its end stays silent until it is let go and pressed again */
-static uint8_t kb_note[27], kb_trk[27];  /* per key: the note it started and on which track */
+static uint8_t kb_note[KB_OWNER_COUNT], kb_trk[KB_OWNER_COUNT];  /* per key: the note it started and on which track */
 static uint8_t in_key;                   /* the key (+ 1) whose notes go into input_on now (key_on), 0: none (MIDI IN) */
 static uint8_t kb_vel = 100;             /* 1.5.6 (#84): the keys' velocity (MENU > SELECT VEL, ui_input.c sel_play) */
 /* #191: where each track's held[i] came from, so the arp maps it again as it plays (arp_list: TRN, ROOT, SCALE, QNT as
  * they are now). held_key: the key + 1 (bits 0..4) and the octave buttons then + 3 (bits 5..7); 0: not a key's own
  * mapping (MIDI IN), held[i] plays as it is. held_dt: held[i] above the key's
  * note (a CHRD chord's other notes). Out of track_t: its size stays as the audio ISR's trk[] indexing wants it */
-static uint8_t held_key[NTRK][16];
+#if BOARD_SMK37
+typedef uint16_t arp_key_t;
+#define ARP_KEY_BITS 6u
+#else
+typedef uint8_t arp_key_t;
+#define ARP_KEY_BITS 5u
+#endif
+static arp_key_t held_key[NTRK][16];
 static int8_t held_dt[NTRK][16];
 static volatile uint8_t kb_asleep;       /* MENU > SCREEN OFF (ui.c): the screen dark or waking, a key pressed now only
                                           * wakes it (silent, no layer, its release nothing) */
@@ -141,6 +148,24 @@ static uint32_t kb_map(const track_t *t, uint32_t k)
 {
     return kb_pitch(t, k, song.octave);
 }
+#if BOARD_SMK37
+/* Existing UI slots remain F3..G5 (0..26). Append the five lower and five
+ * upper keys as independent owners. The arp stores the same slot ID. */
+static uint32_t smk_slot_phys(uint32_t k)
+{
+    return k < 27u ? k + 5u : k < 32u ? k - 27u : k;
+}
+static uint32_t smk_phys_slot(uint32_t k)
+{
+    return k < 5u ? k + 27u : k >= 32u ? k : k - 5u;
+}
+static uint32_t smk_slot_pitch(const track_t *t, uint32_t k, int32_t oct)
+{
+    /* For C3..E3, the logical offset is -5..-1. kb_pitch casts to signed
+     * before adding F3's MIDI note, as on the original target. */
+    return kb_pitch(t, smk_slot_phys(k) - 5u, oct);
+}
+#endif
 
 #include "chord.c"
 
@@ -158,8 +183,8 @@ static void arp_add(track_t *t, uint32_t note)
         /* #191: a key the track's scale keyboard maps is kept as that
          * key, so TRN, ROOT, SCALE and QNT reach the notes the arp holds (arp_list); the octave stays the one it was
          * pressed in. Anything else (MIDI IN) plays as it came, as before */
-        uint8_t *hk = held_key[trk_index(t)];
-        hk[t->nheld] = in_key ? (uint8_t)(in_key | (uint32_t)(song.octave + 3) << 5) : 0u;
+        arp_key_t *hk = held_key[trk_index(t)];
+        hk[t->nheld] = in_key ? (arp_key_t)(in_key | (uint32_t)(song.octave + 3) << ARP_KEY_BITS) : 0u;
         held_dt[trk_index(t)][t->nheld] = (int8_t)(hk[t->nheld] ? (int32_t)note - kb_note[k] : 0);
         t->held[t->nheld++] = (uint8_t)note;
     }
@@ -172,7 +197,7 @@ static void arp_add(track_t *t, uint32_t note)
 static void arp_remove(track_t *t, uint32_t note)
 {
     uint32_t i, k = 0;
-    uint8_t *hk = held_key[trk_index(t)];
+    arp_key_t *hk = held_key[trk_index(t)];
     int8_t *dt = held_dt[trk_index(t)];
     if (t->arp_phys)
         t->arp_phys--;
@@ -357,12 +382,16 @@ static int click_wanted(void)                  /* CLICK REC: while a track is ar
 static uint32_t arp_list(const track_t *t, uint32_t *list, uint32_t *cnt)
 {
     uint32_t i, j, n = 0, x, s, last = 0, len = 0, o;
-    const uint8_t *hk = held_key[trk_index(t)];
+    const arp_key_t *hk = held_key[trk_index(t)];
     const int8_t *dt = held_dt[trk_index(t)];
     for (i = 0; i < t->nheld; i++) {
         x = t->held[i];
         if ((s = hk[i]) != 0u) {
+            #if BOARD_SMK37
+            x = smk_slot_pitch(t, (s & 63u) - 1u, (int32_t)(s >> ARP_KEY_BITS) - 3);
+#else
             x = kb_pitch(t, (s & 31u) - 1u, (int32_t)(s >> 5) - 3);
+#endif
             if (x == KB_SILENT)
                 continue;
             x = (uint32_t)clamp((int32_t)x + dt[i], 0, 127);
@@ -718,8 +747,8 @@ static void key_on(uint32_t k, track_t *t)
 {
     uint32_t n = chord_build(t, kb_note[k], kb_chord[k]), i, vel = kb_vel;
 #if BOARD_SMK37
-    if (fm1_in.key_vel[SMK_KEY_F3 + k])
-        vel = fm1_in.key_vel[SMK_KEY_F3 + k];
+    if (fm1_in.key_vel[smk_slot_phys(k)])
+        vel = fm1_in.key_vel[smk_slot_phys(k)];
 #endif
     kb_chn[k] = 0;
     in_key = (uint8_t)(k + 1u);                     /* (the arp keeps the key: arp_add) */
@@ -829,6 +858,51 @@ static void keyboard_block(void)
     }
     kb_prev = cur;
 }
+
+#if BOARD_SMK37
+/* Outer keys share the chord owner table and selected-part routing.
+ * Reconcile with the physical snapshot every block so a lost queue entry
+ * cannot leave a held note. Ignore new presses in non-playing layers,
+ * but always release an owner even after the UI/track changes. */
+static uint16_t smk_outer_down;
+static void smk_outer_event(uint32_t phys, int down)
+{
+    uint32_t k, bit, track;
+    if (phys >= 37u || (phys >= 5u && phys < 32u)) return;
+    k = smk_phys_slot(phys);
+    bit = 1u << (k - 27u);
+    if (down) {
+        if (smk_outer_down & bit) return;
+        smk_outer_down |= (uint16_t)bit;
+        kb_note[k] = KB_SILENT;
+        if (kb_boot_hold || kb_asleep || song.grid >= 2u || (fm1_in.buttons & kb_mask) || kb_lock)
+            return;
+        track = song.sel % NTRK;
+        kb_trk[k] = (uint8_t)track;
+        kb_note[k] = (uint8_t)smk_slot_pitch(&trk[track], k, song.octave);
+        if (kb_note[k] != KB_SILENT)
+            key_on(k, &trk[track]);
+    } else {
+        if (!(smk_outer_down & bit)) return;
+        smk_outer_down &= (uint16_t)~bit;
+        if (kb_chn[k])
+            key_off(k, &trk[kb_trk[k] % NTRK]);
+        kb_note[k] = KB_SILENT;
+    }
+}
+static __attribute__((noinline)) void smk_outer_block(void)
+{
+    uint32_t i, k;
+    int32_t e;
+    uint64_t keys;
+    /* Queue length is bounded so this path cannot starve the audio ISR. */
+    for (i = 0; i < SMK_EXTQ && (e = smk_extkey_take()) >= 0; ++i)
+        smk_outer_event((uint32_t)e >> 8, (e & 255) != 0);
+    keys = fm1_in.keys;
+    for (k = 27u; k < KB_OWNER_COUNT; ++k)
+        smk_outer_event(smk_slot_phys(k), (int)((keys >> smk_slot_phys(k)) & 1u));
+}
+#endif
 
 /* -------------------------------------------------------- sequencer --- */
 static void seq_start(void)
@@ -1438,6 +1512,9 @@ static void events_block(uint32_t n)
         t->aholdp = t->p[P_AHOLD];
     }
     keyboard_block();
+#if BOARD_SMK37
+    smk_outer_block();
+#endif
     while (mi_r != mi_w) {                            /* USB-MIDI (and TRS) in: on the device, what arrived before */
         uint32_t at = mi_r % MIQ, pkt = midi_in_q[at], status = (pkt >> 8) & 0xFFu;   /* this block's end, one half */
         uint32_t st = status & 0xF0u, ch = status & 0x0Fu;                             /* ago (usb.c mi_vt_end) */
