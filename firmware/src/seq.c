@@ -36,6 +36,11 @@ static const uint16_t SCALE_MASK[] = {
 static uint32_t kb_prev;
 static volatile uint8_t kb_boot_hold;    /* #137: set from power-on to the end of the splash (main.c): the keys sound nothing,
                                           * and one held across its end stays silent until it is let go and pressed again */
+#if BOARD_SMK37
+#define KB_OWNER_COUNT 37u
+#else
+#define KB_OWNER_COUNT 27u
+#endif
 static uint8_t kb_note[KB_OWNER_COUNT], kb_trk[KB_OWNER_COUNT];  /* per key: the note it started and on which track */
 static uint8_t in_key;                   /* the key (+ 1) whose notes go into input_on now (key_on), 0: none (MIDI IN) */
 static uint8_t kb_vel = 100;             /* 1.5.6 (#84): the keys' velocity (MENU > SELECT VEL, ui_input.c sel_play) */
@@ -1343,6 +1348,30 @@ static track_t *midi_track(uint32_t ch)
 }
 
 #include "midi_control.c"
+
+#if BOARD_SMK37
+/* Only physical movement changes the selected part mod wheel. Local pitch
+ * is separate from external MIDI bend and follows the selected part. */
+static volatile int16_t smk_bend14;
+static volatile uint8_t smk_modw, smk_wheels_ready;
+static __attribute__((noinline)) void smk_wheels_block(void)
+{
+    static uint8_t prev_track = 255u, prev_mod = 255u;
+    uint32_t sel = song.sel % NTRK;
+    int32_t bend = smk_bend14;
+    uint8_t mod = smk_modw;
+    if (!smk_wheels_ready) return;
+    if (prev_track != sel && prev_track < NTRK)
+        smk_local_bend[prev_track] = 0;
+    smk_local_bend[sel] = bend * 512 / (bend < 0 ? 8192 : 8191); /* +/- 2 semitones, Q8 */
+    if (prev_mod != 255u && mod != prev_mod) {
+        mod_midi(&trk[sel], 0xB0u, 1u, mod);
+        mout_mw[sel] = 1;
+    }
+    prev_mod = mod;
+    prev_track = (uint8_t)sel;
+}
+#endif
 #include "midi_clock.c"
 
 /* the count-in: its first beat now (accented) */
@@ -1514,6 +1543,7 @@ static void events_block(uint32_t n)
     keyboard_block();
 #if BOARD_SMK37
     smk_outer_block();
+    smk_wheels_block();
 #endif
     while (mi_r != mi_w) {                            /* USB-MIDI (and TRS) in: on the device, what arrived before */
         uint32_t at = mi_r % MIQ, pkt = midi_in_q[at], status = (pkt >> 8) & 0xFFu;   /* this block's end, one half */

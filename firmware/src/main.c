@@ -167,6 +167,41 @@ static void smk_faders_poll(void)
         ui.force = 1;
     }
 }
+/* Self-calibrating wheel ranges, following the Felucca SMK reference.
+ * Initial centre assumes the pitch wheel is released during startup. */
+static void smk_wheel_poll(void)
+{
+    enum { DEAD = 12, SPAN = 80 };
+    static uint32_t frame;
+    static int32_t pc, plo, phi, mlo, mhi, rest;
+    int32_t p, m, d, b, mw;
+    if (fm1_in.frames < 300u || fm1_in.frames == frame) return;
+    frame = fm1_in.frames;
+    p = fm1_in.wheel[0];
+    m = fm1_in.wheel[1];
+    if (!smk_wheels_ready) {
+        pc = p; plo = p - SPAN; phi = p + SPAN;
+        mlo = m < 485 ? m : 485;
+        mhi = m > 615 ? m : 615;
+    }
+    if (p < plo) plo = p;
+    if (p > phi) phi = p;
+    if (m < mlo) mlo = m;
+    if (m > mhi) mhi = m;
+    d = p - pc;
+    if (d >= -DEAD && d <= DEAD) {
+        b = 0;
+        if (++rest > 200) { pc += d > 0 ? 1 : d < 0 ? -1 : 0; rest = 0; }
+    } else {
+        rest = 0;
+        b = d > 0 ? (d - DEAD) * 8191 / (phi - pc - DEAD > 0 ? phi - pc - DEAD : 1)
+                  : (d + DEAD) * 8192 / (pc - plo - DEAD > 0 ? pc - plo - DEAD : 1);
+    }
+    mw = mhi - m <= DEAD ? 0 : (mhi - m - DEAD) * 127 / (mhi - mlo - DEAD > 0 ? mhi - mlo - DEAD : 1);
+    smk_bend14 = (int16_t)clamp(b, -8192, 8191);
+    smk_modw = (uint8_t)clamp(mw, 0, 127);
+    smk_wheels_ready = 1;
+}
 static void smk_pad_layout(void)
 {
     smk_pad_grid = (uint8_t)(song.grid != 0u || ui.layer != 0u);
@@ -229,6 +264,9 @@ static void fm1_main(void)
         fm1_wdt_feed();                       /* (the ~8 s WDT: the boot before the main loop is not fed elsewhere) */
         fm1_delay_ms(10);
         master_poll();
+#if BOARD_SMK37
+        smk_wheel_poll();
+#endif
     }
     kb_boot_hold = 0;
     lcd_fill(0, 0, 240, 240, T_BG);
@@ -315,6 +353,7 @@ static void fm1_main(void)
 #if BOARD_SMK37
         smk_pad_layout();
         smk_faders_poll();
+        smk_wheel_poll();
 #endif
         ui_leds();
 #if BOARD_SMK37
@@ -324,6 +363,9 @@ static void fm1_main(void)
         felucca_dbg.stage = 9;
         while (fm1_ms - m < 15u) {                               /* ~60 UI frames/s at most */
             ui_input();
+#if BOARD_SMK37
+            smk_wheel_poll();
+#endif
 #if FELUCCA_OTA
             ed_service();                       /* editor replies without waiting for the next frame */
 #endif

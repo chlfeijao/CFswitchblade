@@ -377,3 +377,5 @@ SMK-37 WIP: LCD/pad SPI transport, alternate input HAL selection, explicit app f
 SMK-37 WIP: expanded physical button dispatch and calibration, 32-bit page mask, standalone RGB renderer, middle-window velocity and faders; no target firmware yet.
 
 SMK-37 WIP: outer-key chord ownership, arp remap and lost-release reconciliation added; storage-map host test passed with ASan/UBSan. Target still compile-blocked.
+
+SMK-37 WIP: local pitch/mod wheels integrated, fixed owner count declaration order. USB pitch bend output, TRS TX, scene pad input and installer remain incomplete.

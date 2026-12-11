@@ -63,3 +63,7 @@ This is a source-only starting point, not a verified firmware or an installer. E
 - Added separate chord ownership for ten outer physical keys, preserving 27 legacy logical slots for the UI. Outer keys use the existing scale, chord, velocity, selected-part, arpeggiator and note-off paths. The SMK arp owner encoding is widened to 6 key bits; FM-1 remains unchanged. Queue reconciliation covers missing releases and track changes. Outer keys are silent in GLOBAL, NAME and other non-playing modes.
 - Actual host check: the exact Git blobs for smk37_storage_map.h (cd89fee8c38396ddd34e8eccc6e41c009d3c64cd) and smk37_storage_map_test.c (4cc71db3d746f8531d8461b8e860fae3a31e9f30) were recovered and compiled with cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined,address; test exited successfully, covering 256 sectors. This is NOT a target firmware build or audio/controls regression.
 - Pending real-device validation and full build, including wheel/MIDI OUT, independent scene pads and OTA. Compile guard remains.
+
+## Fifth integration commit — wheels and source-order correction
+
+- Fixed KB_OWNER_COUNT definition before its first use in seq.c. Added local +/-2-semitone pitch bend separate from incoming MIDI, selected-part routing, calibrated wheel ranges and movement-based mod wheel CC1. Mod wheel is queued for USB MIDI OUT through the existing path; pitch bend output and physical TRS TX are still pending. Calibration assumes pitch wheel at rest on boot. No target build or physical validation yet.

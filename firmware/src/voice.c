@@ -690,6 +690,9 @@ static __attribute__((noinline)) void spread_sum(int32_t *out)
 /* render one block of a part into out (cleared here); returns the voices rendered */
 /* Channel bend is live performance state, outside projects/presets. Q8 semitones. */
 static int32_t midi_bend_q8[NTRK], midi_bend_target[NTRK];
+#if BOARD_SMK37
+static int32_t smk_local_bend[NTRK]; /* local wheel target, independent of MIDI IN */
+#endif
 static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
 {
     const engine_t *e = ENGINES[t->engine];
@@ -704,6 +707,9 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
     uint32_t ti = (uint32_t)(t - trk);
     {
         int32_t d = midi_bend_target[ti] - midi_bend_q8[ti];
+#if BOARD_SMK37
+        d += smk_local_bend[ti];
+#endif
         /* ~6 ms smoothing, with an exact landing (no permanent small offset). */
         midi_bend_q8[ti] += d > 0 ? (d < 4 ? d : (d + 3) / 4) : (d > -4 ? d : (d - 3) / 4);
     }

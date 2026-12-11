@@ -21,10 +21,12 @@ static const int8_t CHORD_SHAPE[CH_POW - CH_MAJ + 1][CHORD_MAX] = {
     {0, 4, 7, -1}, {0, 3, 7, -1}, {0, 4, 7, 10}, {0, 4, 7, 11}, {0, 3, 7, 10}, {0, 5, 7, -1}, {0, 7, 12, -1},
 };
 
+#ifndef KB_OWNER_COUNT
 #if BOARD_SMK37
 #define KB_OWNER_COUNT 37u
 #else
 #define KB_OWNER_COUNT 27u
+#endif
 #endif
 static uint8_t kb_chord[KB_OWNER_COUNT][CHORD_MAX], kb_chn[KB_OWNER_COUNT];   /* the notes key k started (kb_chn 0: none) */
 typedef struct { uint8_t id, ch, src, n, note[CHORD_MAX]; } mchord_t;   /* id: track + 1, 0 = free */
