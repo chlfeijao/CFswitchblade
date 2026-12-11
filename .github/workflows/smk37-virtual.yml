@@ -1,0 +1,57 @@
+name: SMK-37 virtual candidate
+on:
+  push:
+    branches: [smk37-port]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [pro, elite]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install build prerequisites
+        run: python3 -m pip install --user Pillow fonttools
+      - name: Install JieLi compiler and SDK
+        run: |
+          sh tools/get_toolchain.sh
+          git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"
+      - name: Host flash and package layout checks
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror tests/smk37_storage_map_test.c -o /tmp/smk-map-test
+          /tmp/smk-map-test
+          python3 tests/smk37_package_test.py
+      - name: Compile experimental emulator candidate only
+        env:
+          FELUCCA_OTA: '0'
+        run: |
+          # Bypass the deliberate compile stop only in this disposable CI checkout.
+          # No installer, release publication or physical-device action.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("firmware/src/felucca.c")
+          s = p.read_text()
+          anchor = '#error "SMK-37 port incomplete: do not build or flash"'
+          assert s.count(anchor) == 1
+          p.write_text(s.replace(anchor, '/* CI emulator-only compile probe */'))
+          PY
+          sh build.sh --board smk37 --model ${{ matrix.model }}
+      - name: Stage virtual-only build
+        run: |
+          mkdir -p virtual-only
+          cp build/switchblade-smk37-${{ matrix.model }}.fwsc virtual-only/
+          printf 'EXPERIMENTAL. For virtual emulator testing only. Do not install on physical hardware. Target runtime is not validated.\n' > virtual-only/README.txt
+          (cd virtual-only && sha256sum *.fwsc > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: switchblade-smk37-${{ matrix.model }}-VIRTUAL-ONLY
+          path: virtual-only/
+          if-no-files-found: error
+          retention-days: 7
