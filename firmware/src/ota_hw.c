@@ -9,14 +9,22 @@ static int ota_in_area(uint32_t off, uint32_t n) { return FL_IN(off, n, OTA_AREA
 static int ota_erase(uint32_t off)
 {
     uint32_t took;
-    if (!ota_in_area(off, 0x1000u) || (off & 0xFFFu))
+    if (!ota_in_area(off, 0x1000u) || (off & 0xFFFu)
+#if BOARD_SMK37
+        || !flash_ok
+#endif
+        )
         return -8;
     audio_silence();
     return fl_erase4k(off, &took);
 }
 static int ota_prog(uint32_t off, const void *p, uint32_t n)
 {
-    if (!ota_in_area(off, n))
+    if (!ota_in_area(off, n)
+#if BOARD_SMK37
+        || !flash_ok
+#endif
+        )
         return -8;
     return fl_write(off, p, n);
 }

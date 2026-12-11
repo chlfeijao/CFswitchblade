@@ -22,7 +22,16 @@
  *   ota_show(step, code)       progress / result for the screen
  *   ota_commit(parm)           write RAM record + reset (never returns on hardware)
  */
+#if BOARD_SMK37
+#define OTA_AREA 0x000BB000u
+#define OTA_PARM_ID "ota-" SMK_MODEL "_016"
+#define OTA_OWN_MARKER "SWB-SMK37-LOAD-1"
+_Static_assert(sizeof OTA_PARM_ID - 1u <= 32u, "OTA model string must fit");
+#else
+#define OTA_PARM_ID "ota-FM-1_015"
+#define OTA_OWN_MARKER "FELUCCA-LOADER-1"
 #define OTA_AREA 0x000E0000u                     /* staged loader, 5 x 4 KiB */
+#endif
 #define OTA_AREA_LEN 0x5000u
 #define OTA_RES (OTA_AREA + OTA_AREA_LEN - 0x100u)  /* 0xE4F00 = 4K boundary - 256: SPL scan */
 #define OTA_LDR_HCRC 0xEBAAu                     /* official update loader (usb_hid_ota.bin) */
@@ -266,6 +275,9 @@ static int ota_stage(void)                       /* steps 1..6; 0 = host said su
         return rc;
     if (!fl_off || !ota_off)
         return -3;
+#if BOARD_SMK37
+    if (fl_len < 0x9D000u || fl_len > 0x100000u) return -3;
+#endif
     /* 2. which loader: the official one (known CRCs; it rewrites the whole flash.bin
      *    including the head) or Felucca's own (app area only, checks the chip key) */
     if (ota_read(ota_off, b, 512))
@@ -277,9 +289,16 @@ static int ota_stage(void)                       /* steps 1..6; 0 = host said su
         return -7;
     official = ota_rd16(b) == OTA_LDR_HCRC && ota_rd16(b + 2) == OTA_LDR_DCRC && len == OTA_LDR_LEN;
     for (i = 0x48, own = 0; i + 16u <= 0x48u + 64u && !own; i++)    /* first LZ4 literals: crt0_ldr.S */
-        own = ota_memeq(b + i, (const uint8_t *)"FELUCCA-LOADER-1", 16) && ota_rd32(b + 0x20 + 4) <= 0x14000u;
+        own = ota_memeq(b + i, (const uint8_t *)OTA_OWN_MARKER, 16) && ota_rd32(b + 0x20 + 4) <= 0x14000u;
+    #if BOARD_SMK37
+    /* Never stage the FM-1/stock full-flash loader on SMK. The custom
+     * app-only loader has the SMK-specific marker. Host model checks
+     * are also required before enabling installation. */
+    if (official || !own) return -7;
+#else
     if (!official && !own)
         return -7;
+#endif
     if (official) {                    /* the official loader writes the head: it must equal ours */
         ota_show(2, 0);
         for (i = 0; i < 0x4000u; i += 512u) {
@@ -355,8 +374,8 @@ static int ota_session(void)
     ota_wr16(parm + 2, 0x5A0Du);
     ota_wr16(parm + 4, 0x5A01u);
     ota_wr16(parm + 6, 0x5441u);
-    for (i = 0; i < 12u; i++)
-        parm[8 + i] = (uint8_t)"ota-FM-1_015"[i];    /* the loader's own USB identity */
+    for (i = 0; i < sizeof OTA_PARM_ID - 1u; i++)
+        parm[8 + i] = (uint8_t)OTA_PARM_ID[i];    /* the loader's own USB identity */
     ota_wr32(parm + 72, OTA_AREA);
     ota_wr16(parm, ota_crc16(parm + 2, 78, 0));
 #if FELUCCA_OTA_DRYRUN

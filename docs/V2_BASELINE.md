@@ -381,3 +381,5 @@ SMK-37 WIP: outer-key chord ownership, arp remap and lost-release reconciliation
 SMK-37 WIP: local pitch/mod wheels integrated, fixed owner count declaration order. USB pitch bend output, TRS TX, scene pad input and installer remain incomplete.
 
 SMK-37 WIP: independent GLOBAL scene pad input and RGB state, preserve old note owner on layout change. OTA, installer and target validation still pending.
+
+SMK-37 WIP: OTA staging address, board-specific loader marker, independent app/loader flash write policies and decrypted geometry checks. Build, installers and stock recovery validation still pending.

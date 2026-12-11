@@ -7,7 +7,11 @@
 	.globl _start
 _start:
 	goto 1f
+#if BOARD_SMK37
+	.ascii "SWB-SMK37-LOAD-1"	/* board-specific 16-byte marker */
+#else
 	.ascii "FELUCCA-LOADER-1"	/* 16 bytes: Felucca recognises its loader in a package by this */
+#endif
 	.balign 2
 1:	cli
 	sp = _stack_top

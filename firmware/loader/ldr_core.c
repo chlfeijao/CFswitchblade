@@ -29,11 +29,20 @@
  *   ldr_progress(done, total)
  * plus the ota.c hooks (frames, time, idle). */
 #define LDR_APP_LO 0x4000u
+#if BOARD_SMK37
+#define LDR_APP_HI 0x9D000u
+#define LDR_REC_LO 0xAD000u  /* preserve all custom A/B object sectors */
+#define LDR_REC_HI 0xC0000u
+#define LDR_DATA_LO 0xAF000u /* preserve owner record */
+#define LDR_DATA_HI 0xB0000u
+_Static_assert(LDR_APP_HI <= LDR_REC_LO && LDR_REC_HI <= 0xC0000u, "SMK loader isolation");
+#else
 #define LDR_APP_HI 0x93000u
 #define LDR_REC_LO 0x93000u                     /* update records live above the app ... */
 #define LDR_REC_HI 0xFC000u                     /* ... and below Felucca's globals (Felucca's records: 0xE4F00, */
 #define LDR_DATA_LO 0x97000u                    /* the stock firmware's: 0xE8F00), never in Felucca's store, whose */
 #define LDR_DATA_HI 0xE0000u                    /* bytes (user samples) the host writes */
+#endif
 #define LDR_NSEC ((LDR_APP_HI - LDR_APP_LO) >> 12)
 #define LDR_FL_MAX 0x100000u                    /* flash.bin: at most the 1 MiB part */
 
@@ -127,6 +136,26 @@ static int ldr_session(void)
     ldr_sfc(sec, 32, 0, key);
     if (ota_crc16(sec + 2, 30, 0) != ota_rd16(sec))
         return -6;                                       /* package for another chip key */
+#if BOARD_SMK37
+    /* The raw UFW stream does not carry the FWSC model marker. Check the
+     * decrypted board geometry independently before touching flash. */
+    if (ota_read(fl_off + LDR_APP_LO, sec, 0x120u)) return -5;
+    ldr_sfc(sec, 0x120u, 0, key);
+    {
+        uint32_t found = 0;
+        for (i = 32u; i < 0x120u; i += 32u) {
+            const uint8_t *e = sec + i;
+            if (ota_crc16(e + 2, 30, 0) != ota_rd16(e)) continue;
+            if (ota_memeq(e + 16, (const uint8_t *)"PRCT", 5) &&
+                ota_rd32(e + 4) == 0u && ota_rd32(e + 8) == LDR_APP_HI) found |= 1u;
+            if (ota_memeq(e + 16, (const uint8_t *)"BTIF", 5) &&
+                ota_rd32(e + 4) == 0xC0000u && ota_rd32(e + 8) == 0x1000u) found |= 2u;
+            if (ota_memeq(e + 16, (const uint8_t *)"USRTRIM", 8) &&
+                ota_rd32(e + 4) == 0xC1000u && ota_rd32(e + 8) == 0x1000u) found |= 4u;
+        }
+        if (found != 7u) return -3;
+    }
+#endif
     /* 2b. the whole package first: nothing is erased for a damaged one */
     if ((rc = ldr_check(fl_off, fl_size, want, sc, sec)) != 0)
         return rc;

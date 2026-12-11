@@ -71,3 +71,8 @@ This is a source-only starting point, not a verified firmware or an installer. E
 ## Sixth integration commit — independent GLOBAL scene pads
 
 - Pad hits in GLOBAL are separated from keybed notes and choose scenes 1–16, row-major (top 1–8, bottom 9–16). The original scene highlight, queued recall, empty-slot and GLO-jump rules are used; the keyboard still triggers live FX/mutes. Scene pads display current green, queued amber blink, highlighted blue, filled dim blue, empty dark. Held notes from a previous pad layout release normally; duplicate pad owners release only on the last owner. No target compile/physical validation yet.
+
+## Seventh integration commit — OTA and loader flash isolation
+
+- Staging moved to 0xBB000 and model-specific update record name; SMK uses a separate custom-loader marker. Reject the FM-1/official full-flash loader on SMK. Loader may program only app sectors 0x4000–0x9CFFF, erase verified record sectors only in 0xAD000–0xBFFFF except 0xAF000, and never write calibration, scenes, stock marker or device key. The loader verifies JEDEC ID and decrypted PRCT/BTIF/USRTRIM geometry before writing. Test extended to the separate loader policy.
+- The record window intentionally preserves the custom object allocation. Stock first-install recovery must validate actual SPL record placement and may require a safe migration path if stock used one of those sectors. The host still needs exact model validation (including resume), and the build must pass BOARD_SMK37 to loader assembly as well as C. Pro/Elite stock rollback and official-loader replacement are not yet validated. The compile guard stays in place; no SMK package released.

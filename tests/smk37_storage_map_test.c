@@ -38,5 +38,16 @@ int main(void)
     assert(!SB_SMK_PROG_OK(0xC1000u, 1u));
     assert(!SB_SMK_PROG_OK(0xBFFFFu, 2u));
     assert(!SB_SMK_PROG_OK(SB_SMK_SCENE_LO, UINT32_MAX));
+    for (uint32_t off = 0; off < 0x100000u; off += SB_SMK_SECTOR) {
+        int app = off >= 0x4000u && off < 0x9D000u;
+        int rec = off >= 0xAD000u && off < 0xC0000u && off != SB_SMK_OWNER;
+        assert(!!SB_SMK_LDR_PROG_OK(off, SB_SMK_SECTOR) == app);
+        assert(!!SB_SMK_LDR_ERASE_OK(off) == (app || rec));
+    }
+    assert(!SB_SMK_LDR_PROG_OK(0x9CFFFu, 2));
+    assert(!SB_SMK_LDR_PROG_OK(0xC1000u, 1));
+    assert(!SB_SMK_LDR_ERASE_OK(SB_SMK_OWNER));
+    assert(!SB_SMK_LDR_ERASE_OK(SB_SMK_STOCKTAG));
+    assert(!SB_SMK_LDR_ERASE_OK(0x4001u));
     return 0;
 }

@@ -48,6 +48,12 @@ static inline void *fl_far(void *p) { void *volatile q = p; return q; }
 #define FL_PLAIN_LO SB_SMK_VM_LO
 #define FL_IN(off,n,lo,hi) SB_SMK_IN(off,n,lo,hi)
 #define FL_STORE_OK(off,n) SB_SMK_STORE_OK(off,n)
+#if defined(FELUCCA_LOADER)
+/* The loader cannot program VM, scenes, stock marker or factory data.
+ * The record-clearing code may erase only sectors in the record window. */
+#define FL_ERASE_GUARD(off) SB_SMK_LDR_ERASE_OK(off)
+#define FL_PROG_GUARD(off,n) SB_SMK_LDR_PROG_OK(off,n)
+#else
 #ifndef FL_RANGE_OK
 #define FL_RANGE_OK(off,n) SB_SMK_PROG_OK(off,n)
 #endif
@@ -55,6 +61,7 @@ static inline void *fl_far(void *p) { void *volatile q = p; return q; }
  * program the marker or touch calibration, head, stock resources or MAC. */
 #define FL_ERASE_GUARD(off) ((FL_RANGE_OK(off,0x1000u) && SB_SMK_PROG_OK(off,0x1000u)) || (uint32_t)(off) == SB_SMK_STOCKTAG)
 #define FL_PROG_GUARD(off,n) (FL_RANGE_OK(off,n) && SB_SMK_PROG_OK(off,n))
+#endif /* app vs loader */
 #else
 #define FL_DATA_LO      0x00097000u                /* Felucca main store */
 #define FL_DATA_HI      0x000E0000u
